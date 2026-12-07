@@ -1,7 +1,6 @@
 package com.spotroute.dto.response;
 
-import com.spotroute.persistence.entity.WalletTransaction;
-import com.spotroute.persistence.entity.UserWalletTransaction;
+import com.spotroute.entity.WalletTransaction;
 import lombok.Builder;
 import lombok.Data;
 
@@ -27,18 +26,6 @@ public class WalletResponse {
         private LocalDateTime createdAt;
 
         public static TransactionResponse from(WalletTransaction tx) {
-            return TransactionResponse.builder()
-                    .id(tx.getId())
-                    .amount(tx.getAmount())
-                    .type(tx.getType())
-                    .description(tx.getDescription())
-                    .reference(tx.getReference())
-                    .status(tx.getStatus())
-                    .createdAt(tx.getCreatedAt())
-                    .build();
-        }
-
-        public static TransactionResponse from(UserWalletTransaction tx) {
             return TransactionResponse.builder()
                     .id(tx.getId())
                     .amount(tx.getAmount())

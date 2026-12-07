@@ -1,7 +1,7 @@
 package com.spotroute.dto.response;
 
 import com.spotroute.core.enums.RideStatus;
-import com.spotroute.persistence.entity.Ride;
+import com.spotroute.entity.Ride;
 import lombok.Builder;
 import lombok.Data;
 
@@ -26,12 +26,12 @@ public class RideResponse {
 
     public static RideResponse from(Ride ride) {
         return RideResponse.builder()
-                .id(String.valueOf(ride.getId()))
+                .id(ride.getId())
                 .driverId(ride.getDriver().getId())
-                .driverName(ride.getDriver().getUser().getFirstName() + " " + ride.getDriver().getUser().getLastName())
-                .driverCarModel(ride.getDriver().getVehicleModel())
-                .driverCarColor(ride.getDriver().getVehicleColor())
-                .driverCarPlate(ride.getDriver().getVehiclePlate())
+                .driverName(ride.getDriver().getUser().getName())
+                .driverCarModel(ride.getDriver().getCarModel())
+                .driverCarColor(ride.getDriver().getCarColor())
+                .driverCarPlate(ride.getDriver().getCarPlate())
                 .route(RouteResponse.from(ride.getRoute()))
                 .departureTime(ride.getDepartureTime())
                 .totalSeats(ride.getTotalSeats())
