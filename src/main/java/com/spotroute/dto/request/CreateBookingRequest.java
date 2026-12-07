@@ -1,29 +1,20 @@
 package com.spotroute.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
-
-import java.util.UUID;
 
 @Data
 public class CreateBookingRequest {
 
-        @NotNull(message = "Ride ID is required")
-        private UUID rideId;
+    @NotBlank(message = "Ride ID is required")
+    @JsonIgnore
+    private String rideId;
 
-        @NotNull(message = "Route ID is required")
-        private Long routeId;
+    @Min(value = 1, message = "Seat count must be at least 1")
+    private int seatCount;
 
-        @NotNull(message = "Pickup stop is required")
-        private UUID pickupStopId;
-
-        @NotNull(message = "Destination stop is required")
-        @JsonAlias("dropoffStopId")
-        private UUID destinationStopId;
-
-        @Min(value = 1, message = "Seat count must be at least 1")
-        @JsonAlias("seats")
-        private int seatCount;
+    @NotBlank(message = "Pickup point is required")
+    private String pickupPoint;
 }
