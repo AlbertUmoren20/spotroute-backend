@@ -5,7 +5,7 @@ target/
 .idea/
 *.iml
 
-# Environment
+# Environment (real secrets only)
 .env
 
 # Logs
@@ -13,3 +13,6 @@ target/
 
 # OS
 .DS_Store
+
+# Uploaded user files (licenses, insurance, videos)
+uploads/
