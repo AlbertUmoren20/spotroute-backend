@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public interface RideRepository extends JpaRepository<Ride, String> {
@@ -23,5 +24,5 @@ public interface RideRepository extends JpaRepository<Ride, String> {
     @Query("" +
             "SELECT r FROM Ride r WHERE r.id = :id" +
             "")
-    Optional<Ride> findByIdForUpdate(@Param("id") String id);
+    Optional<Ride> findByIdForUpdate(@Param("id") UUID id);
 }

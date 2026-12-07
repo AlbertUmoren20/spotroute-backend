@@ -4,11 +4,15 @@ import com.spotroute.dto.request.*;
 import com.spotroute.dto.response.ApiResponse;
 import com.spotroute.dto.response.AppResponse;
 import com.spotroute.dto.response.AuthResponse;
+import com.spotroute.dto.response.RegistrationOtpRequestResponse;
+import com.spotroute.dto.response.RegistrationOtpVerificationResponse;
+import com.spotroute.dto.response.RegistrationResponse;
 import com.spotroute.persistence.entity.User;
 import com.spotroute.service.AuthService;
 import com.spotroute.util.AppUtil;
 import com.spotroute.util.SecurityUtil;
 import io.swagger.v3.oas.annotations.Operation;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -16,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.web.http.SecurityHeaders;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
@@ -31,17 +36,30 @@ public class AuthController {
 
     @Operation(summary = "User Registration", description = "", tags = classTag)
     @PostMapping("/register")
-    public ResponseEntity<AppResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest req) {
+    public ResponseEntity<ApiResponse<RegistrationResponse>> register(@Valid @RequestBody RegisterRequest req) {
         AppUtil.setStartTime();
-        AuthResponse response = authService.register(req);
-        String formattedExecTime = AppUtil.stopTimer();
-        AppResponse<AuthResponse> appResponse = AppResponse.<AuthResponse>builder()
-                .status("success")
-                .message("Registration successful")
-                .data(response)
-                .execTime(formattedExecTime)
-                .build();
-        return ResponseEntity.ok().body(appResponse);
+        RegistrationResponse response = authService.register(req);
+        AppUtil.stopTimer();
+        return ResponseEntity.ok(ApiResponse.ok("Account created", response));
+    }
+
+    @Operation(summary = "Request a registration verification code", tags = classTag)
+    @PostMapping("/otp/request")
+    public ResponseEntity<ApiResponse<RegistrationOtpRequestResponse>> requestRegistrationOtp(
+            @Valid @RequestBody RequestRegistrationOtpRequest request) {
+        RegistrationOtpRequestResponse response = authService.requestRegistrationOtp(request.getPhoneNumber());
+        return ResponseEntity.ok(ApiResponse.ok("Verification code sent", response));
+    }
+
+    @Operation(summary = "Verify a registration phone number", tags = classTag)
+    @PostMapping("/otp/verify")
+    public ResponseEntity<ApiResponse<RegistrationOtpVerificationResponse>> verifyRegistrationOtp(
+            @Valid @RequestBody VerifyRegistrationOtpRequest request) {
+        RegistrationOtpVerificationResponse response = authService.verifyRegistrationOtp(
+                request.getChallengeId(),
+                request.getPhoneNumber(),
+                request.getCode());
+        return ResponseEntity.ok(ApiResponse.ok("Phone number verified", response));
     }
 
     @Operation(summary = "User Login", description = "", tags = classTag)
@@ -63,7 +81,7 @@ public class AuthController {
     @PostMapping("/request-phone-otp")
     public ResponseEntity<AppResponse<Void>> requestPhoneOtp() {
         AppUtil.setStartTime();
-        authService.requestPhoneVerificationOtp(SecurityUtil.getLoggedInUserFromContext());
+        authService.requestPhoneVerificationOtp();
         String formattedExecTime = AppUtil.stopTimer();
         AppResponse<Void> response = AppResponse.<Void>builder()
                 .status(HttpStatus.OK.toString())
@@ -108,9 +126,15 @@ public class AuthController {
 
     @Operation(summary = "Logout", description = "Logout with refresh token.",tags = classTag)
     @PostMapping("/logout")
-    public ResponseEntity<AppResponse<Void>> logout(@Valid @RequestBody LogoutRequest req) {
+    public ResponseEntity<AppResponse<Void>> logout(@Valid @RequestBody LogoutRequest req, HttpServletRequest request) {
         AppUtil.setStartTime();
-        authService.logout(req);
+        String accessToken = request.getHeader("Authorization");
+        if (accessToken != null && accessToken.startsWith("Bearer ")) {
+            accessToken = accessToken.replaceFirst("Bearer ", "");
+        } else {
+            accessToken = null;
+        }
+        authService.logout(req, accessToken);
         String formattedExecTime = AppUtil.stopTimer();
         AppResponse<Void> response = AppResponse.<Void>builder()
                 .status(HttpStatus.OK.toString())

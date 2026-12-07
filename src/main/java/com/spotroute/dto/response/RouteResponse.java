@@ -26,7 +26,9 @@ public class RouteResponse {
                 .destination(route.getDestination())
                 .pricePerSeat(route.getPricePerSeat())
                 .description(route.getDescription())
-                .stops(route.getStops().stream().map(StopResponse::from).toList())
+                .stops(route.getStops() == null
+                        ? List.of()
+                        : route.getStops().stream().map(StopResponse::from).toList())
                 .build();
     }
 }

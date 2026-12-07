@@ -7,15 +7,22 @@ import com.spotroute.core.exceptions.CustomException;
 import com.spotroute.dto.request.*;
 import com.spotroute.dto.response.AuthResponse;
 import com.spotroute.dto.response.DriverProfileResponse;
+import com.spotroute.dto.response.RegisteredUserResponse;
+import com.spotroute.dto.response.RegistrationOtpRequestResponse;
+import com.spotroute.dto.response.RegistrationOtpVerificationResponse;
+import com.spotroute.dto.response.RegistrationResponse;
 import com.spotroute.persistence.entity.DriverProfile;
+import com.spotroute.persistence.entity.RegistrationOtpChallenge;
 import com.spotroute.persistence.entity.User;
 import com.spotroute.exception.BadRequestException;
 import com.spotroute.persistence.token.RefreshToken;
 import com.spotroute.repository.DriverProfileRepository;
+import com.spotroute.repository.RegistrationOtpChallengeRepository;
 import com.spotroute.repository.RefreshTokenRepository;
 import com.spotroute.repository.UserRepository;
 import com.spotroute.util.AppUtil;
 import com.spotroute.util.JwtUtil;
+import com.spotroute.util.SecurityUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,11 +35,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.security.SecureRandom;
-import java.sql.Driver;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 
@@ -48,11 +55,75 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtProperties jwtProperties;
     private final RefreshTokenRepository refreshTokenRepository;
-    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private final TokenBlacklistService tokenBlacklistService;
+    private final RegistrationOtpChallengeRepository registrationOtpChallengeRepository;
+    private final TwilioVerifyService twilioVerifyService;
 
     private static final int PHONE_OTP_LIFETIME_MINUTES = 10;
+    private static final int REGISTRATION_OTP_LIFETIME_SECONDS = 300;
+    private static final int REGISTRATION_OTP_RESEND_SECONDS = 60;
+    private static final int REGISTRATION_TOKEN_LIFETIME_MINUTES = 15;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    public void requestPhoneVerificationOtp(User user) {
+    @Transactional
+    public RegistrationResponse register(RegisterRequest req) {
+        if (userRepository.existsByEmail(req.getEmail())) {
+            throw new BadRequestException("Email is already in use");
+        }
+        if (userRepository.existsByPhone(req.getPhone())) {
+            throw new BadRequestException("Phone number is already registered");
+        }
+        RegistrationOtpChallenge challenge = registrationOtpChallengeRepository
+                .findTopByPhoneNumberAndVerifiedTrueOrderByCreatedAtDesc(req.getPhone())
+                .orElseThrow(() -> new BadRequestException("Phone number has not been verified"));
+        if (challenge.getVerificationTokenExpiresAt() == null
+                || !challenge.getVerificationTokenExpiresAt().isAfter(LocalDateTime.now())
+                || !passwordEncoder.matches(req.getVerificationToken(), challenge.getVerificationTokenHash())) {
+            throw new BadRequestException("Phone verification has expired or is invalid");
+        }
+
+        User user = User.builder()
+                .firstName(req.getFirstName())
+                .lastName(req.getLastName())
+                .email(req.getEmail())
+                .dateOfBirth(req.getDateOfBirth())
+                .gender(req.getGender())
+                .city(req.getCity())
+                .password(passwordEncoder.encode(req.getPassword()))
+                .phone(req.getPhone())
+                .phoneVerified(true)
+                .profilePicture(req.getProfilePicture())
+                .source(req.getSource())
+                .status(Status.ACTIVE)
+                .build();
+        userRepository.save(user);
+
+        String refreshTokenValue = jwtUtil.generateRefreshToken(user);
+        RefreshToken refreshToken = new RefreshToken();
+        refreshToken.setToken(refreshTokenValue);
+        refreshToken.setUser(user);
+        refreshToken.setExpiryDate(Instant.now().plusMillis(jwtProperties.getRefreshExpiration()));
+        refreshTokenRepository.save(refreshToken);
+        registrationOtpChallengeRepository.delete(challenge);
+
+        return new RegistrationResponse(
+                jwtUtil.generateToken(user),
+                refreshTokenValue,
+                jwtProperties.getExpiration() / 1_000,
+                new RegisteredUserResponse(
+                        user.getId(),
+                        user.getFirstName(),
+                        user.getLastName(),
+                        user.getEmail(),
+                        user.getPhone(),
+                        user.getDateOfBirth(),
+                        user.getGender() == null ? null : user.getGender().name().toLowerCase(Locale.ROOT),
+                        user.getCity(),
+                        user.getProfilePicture()));
+    }
+
+    public void requestPhoneVerificationOtp() {
+        User user = SecurityUtil.getLoggedInUserFromContext();
         if (user == null) {
             throw new CustomException("Authenticated user not found", HttpStatus.UNAUTHORIZED);
         }
@@ -60,7 +131,7 @@ public class AuthService {
             throw new CustomException("User does not have a phone number", HttpStatus.BAD_REQUEST);
         }
 
-        String otp = String.format(Locale.ROOT, "%04d", SECURE_RANDOM.nextInt(1_000_000));
+        String otp = String.format(Locale.ROOT, "%06d", SECURE_RANDOM.nextInt(1_000_000));
         user.setPhoneVerificationOtp(otp);
         user.setPhoneVerificationOtpExpiry(LocalDateTime.now().plusMinutes(PHONE_OTP_LIFETIME_MINUTES));
         userRepository.save(user);
@@ -87,26 +158,73 @@ public class AuthService {
         userRepository.save(user);
     }
 
-
-    public AuthResponse register(RegisterRequest req) {
-        if (userRepository.existsByEmail(req.getEmail())) {
-            throw new BadRequestException("Email is already in use");
+    @Transactional
+    public RegistrationOtpRequestResponse requestRegistrationOtp(String phoneNumber) {
+        if (userRepository.existsByPhone(phoneNumber)) {
+            throw new BadRequestException("Phone number is already registered");
         }
-        User user = User.builder()
-                .firstName(req.getFirstName())
-                .lastName(req.getLastName())
-                .email(req.getEmail())
-                .dateOfBirth(req.getDateOfBirth())
-                .gender(req.getGender())
-                .city(req.getCity())
-                .password(passwordEncoder.encode(req.getPassword()))
-                .phone(req.getPhone())
-                .source(req.getSource())
-                .status(Status.ACTIVE)
-                .build();
-        userRepository.save(user);
 
-        return new AuthResponse(jwtUtil.generateToken(user), null, null);
+        LocalDateTime now = LocalDateTime.now();
+        registrationOtpChallengeRepository.deleteByVerifiedFalseAndExpiresAtBefore(now);
+        registrationOtpChallengeRepository.deleteByVerifiedTrueAndVerificationTokenExpiresAtBefore(now);
+        registrationOtpChallengeRepository.findTopByPhoneNumberOrderByCreatedAtDesc(phoneNumber)
+                .filter(challenge -> challenge.getResendAfter().isAfter(now))
+                .ifPresent(challenge -> {
+                    throw new CustomException("Please wait before requesting another code", HttpStatus.TOO_MANY_REQUESTS);
+                });
+
+        twilioVerifyService.requestVerification(phoneNumber);
+        registrationOtpChallengeRepository.deleteByPhoneNumber(phoneNumber);
+
+        RegistrationOtpChallenge challenge = new RegistrationOtpChallenge();
+        challenge.setId(UUID.randomUUID().toString());
+        challenge.setPhoneNumber(phoneNumber);
+        challenge.setCreatedAt(now);
+        challenge.setExpiresAt(now.plusSeconds(REGISTRATION_OTP_LIFETIME_SECONDS));
+        challenge.setResendAfter(now.plusSeconds(REGISTRATION_OTP_RESEND_SECONDS));
+        challenge.setVerified(false);
+        registrationOtpChallengeRepository.save(challenge);
+
+        return new RegistrationOtpRequestResponse(
+                challenge.getId(),
+                REGISTRATION_OTP_LIFETIME_SECONDS,
+                REGISTRATION_OTP_RESEND_SECONDS);
+    }
+
+    @Transactional
+    public RegistrationOtpVerificationResponse verifyRegistrationOtp(
+            String challengeId,
+            String phoneNumber,
+            String code) {
+        LocalDateTime now = LocalDateTime.now();
+
+        RegistrationOtpChallenge challenge = registrationOtpChallengeRepository.findById(challengeId)
+                .orElseThrow(() -> new BadRequestException("Verification challenge not found"));
+
+        if (!challenge.getPhoneNumber().equals(phoneNumber)) {
+            throw new BadRequestException("Verification challenge does not match phone number");
+        }
+
+        if (challenge.isVerified()) {
+            throw new BadRequestException("Verification challenge has already been used");
+        }
+
+        if (challenge.getExpiresAt() == null || !challenge.getExpiresAt().isAfter(now)) {
+            throw new BadRequestException("Verification code has expired");
+        }
+
+        if (!twilioVerifyService.verifyCode(phoneNumber, code)) {
+            throw new BadRequestException("Invalid verification code");
+        }
+
+        String verificationToken = UUID.randomUUID().toString();
+
+        challenge.setVerified(true);
+        challenge.setVerificationTokenHash(passwordEncoder.encode(verificationToken));
+        challenge.setVerificationTokenExpiresAt(now.plusMinutes(REGISTRATION_TOKEN_LIFETIME_MINUTES));
+        registrationOtpChallengeRepository.save(challenge);
+
+        return new RegistrationOtpVerificationResponse(verificationToken, phoneNumber, true);
     }
 
 
@@ -159,10 +277,16 @@ public class AuthService {
         return new AuthResponse(accessToken,refreshTokenStr,jwtProperties.getRefreshExpiration() );
     }
 
-    public void logout(LogoutRequest req){
-        log.info("Logged out successfully");
+    public void logout(LogoutRequest req, String accessToken) {
         invalidateRefreshToken(req.getRefreshToken());
-
+        if (accessToken != null && !accessToken.isBlank()) {
+            try {
+                tokenBlacklistService.blacklist(accessToken, jwtUtil.extractExpiration(accessToken));
+            } catch (Exception e) {
+                log.warn("Could not blacklist access token on logout: {}", e.getMessage());
+            }
+        }
+        log.info("Logged out successfully");
     }
 
     private void invalidateRefreshToken(String token) {

@@ -1,7 +1,6 @@
 package com.spotroute.persistence.entity;
 
 import com.spotroute.core.enums.BookingStatus;
-import com.spotroute.core.enums.PaymentStatus;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -45,13 +44,10 @@ public class Booking {
     @Builder.Default
     private BookingStatus status = BookingStatus.CONFIRMED;
 
-    // Payment tracking
-//    private String paymentReference;
-//    private String flutterwaveTransactionId;
-//
-//    @Enumerated(EnumType.STRING)
-//    @Builder.Default
-//    private PaymentStatus paymentStatus = PaymentStatus.PENDING;
+    private LocalDateTime cancelledAt;
+
+    @Column(length = 500)
+    private String cancellationReason;
 
     @CreationTimestamp
     private LocalDateTime createdAt;

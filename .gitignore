@@ -7,6 +7,7 @@ target/
 
 # Environment
 .env
+.env.example
 
 # Logs
 *.log
@@ -14,5 +15,10 @@ target/
 # OS
 .DS_Store
 
-#applictionproperties
+pom.xml
+
+#applicationproperties
 src/main/resources/application.properties
+application.yml
+
+.DS_Store

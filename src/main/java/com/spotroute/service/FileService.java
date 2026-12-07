@@ -2,15 +2,9 @@ package com.spotroute.service;
 
 
 import com.spotroute.core.enums.DocumentType;
-import com.spotroute.core.enums.Status;
 import com.spotroute.core.exceptions.CustomException;
 import com.spotroute.dto.response.AppResponse;
-import com.spotroute.persistence.entity.DriverProfile;
-import com.spotroute.persistence.entity.User;
-import com.spotroute.repository.UserRepository;
-import com.spotroute.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
-import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,7 +23,6 @@ import java.util.Base64;
 @RequiredArgsConstructor
 public class FileService {
 
-    private final UserRepository userRepository;
     private static final long MAX_DRIVER_DOCUMENT_BYTES = 15L * 1024 * 1024; // 15 MB
     private static final Set<String> DRIVER_DOCUMENT_TYPES = Set.of("image/jpeg", "image/png", "application/pdf");
     private static final Set<String> DRIVER_DOCUMENT_EXTENSIONS = Set.of("jpg", "jpeg", "png", "pdf");
@@ -43,17 +36,12 @@ public class FileService {
             "png", "jpg", "jpeg"
     ));
 
-    public AppResponse<?> storeImage(MultipartFile file) throws IOException {
-        User user = SecurityUtil.getLoggedInUserFromContext();
-        if (user.getStatus() != Status.ACTIVE) {
-            throw new CustomException("User account is deactivated", HttpStatus.FORBIDDEN);
+    public AppResponse<Object> storeImage(MultipartFile file) throws IOException {
+        if (file == null || file.isEmpty()) {
+            throw new CustomException("File is empty", HttpStatus.BAD_REQUEST);
         }
-
         long fileSize = file.getSize();
         long maxAllowedSize = 5 * 1024 * 1024; // 5 MB
-        if (fileSize == 0) {
-            throw new CustomException("File is empty" + file.getOriginalFilename(), HttpStatus.BAD_REQUEST);
-        }
         if (fileSize > maxAllowedSize) {
             throw new CustomException("File size exceeds maximum allowed: " +
                     formatFileSize(fileSize) + " > " + formatFileSize(maxAllowedSize),
@@ -66,14 +54,16 @@ public class FileService {
         if (Objects.isNull(contentType) || !ALLOWED_IMAGE_TYPES.contains(contentType) || !ALLOWED_IMAGE_EXTENSIONS.contains(extension.toLowerCase())) {
             throw new CustomException("Invalid file extension: " + extension, HttpStatus.BAD_REQUEST);
         }
+        String normalizedContentType = "image/jpg".equals(contentType) ? "image/jpeg" : contentType;
+        if (!hasValidSignature(file, normalizedContentType)) {
+            throw new CustomException("Image content does not match its file type", HttpStatus.BAD_REQUEST);
+        }
         String encodedImage = Base64.getEncoder().encodeToString(file.getBytes());
-        user.setProfilePicture(encodedImage);
-        userRepository.save(user);
 
         return AppResponse.builder()
                 .status(HttpStatus.OK.toString())
-                .message("Profile picture stored successfully")
-                .data(null)
+                .message("Profile picture uploaded successfully")
+                .data(encodedImage)
                 .error("")
                 .build();
     }

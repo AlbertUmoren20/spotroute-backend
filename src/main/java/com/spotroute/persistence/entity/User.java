@@ -2,7 +2,6 @@ package com.spotroute.persistence.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.spotroute.core.enums.Gender;
-import com.spotroute.core.enums.Role;
 import com.spotroute.core.enums.Source;
 import com.spotroute.core.enums.Status;
 import jakarta.persistence.*;
@@ -100,5 +99,11 @@ public class User {
 
     @OneToMany(mappedBy = "user", fetch = FetchType.LAZY)
     private List<Booking> bookings;
+
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private EmergencyContact emergencyContact;
+
+    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private UserWallet wallet;
 
 }

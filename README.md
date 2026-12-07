@@ -62,7 +62,13 @@ The server starts on **http://localhost:8080/api**.
 | `JWT_EXPIRATION_MS` | Token lifetime in ms | `86400000` (24h) |
 | `FLUTTERWAVE_SECRET_KEY` | Flutterwave secret key | — |
 | `FLUTTERWAVE_PUBLIC_KEY` | Flutterwave public key | — |
+| `TWILIO_ACCOUNT_SID` | Twilio account SID used for Verify | _(empty)_ |
+| `TWILIO_AUTH_TOKEN` | Twilio auth token used for Verify | _(empty)_ |
+| `TWILIO_VERIFY_SERVICE_SID` | Twilio Verify service SID for registration OTP | _(empty)_ |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins | `http://localhost:3000,http://localhost:5000` |
+| `SUPPORT_WHATSAPP` | WhatsApp support number or link returned in account profile | _(empty)_ |
+| `SUPPORT_EMAIL` | Support email returned in account profile | _(empty)_ |
+| `SUPPORT_INSTAGRAM` | Instagram support profile returned in account profile | _(empty)_ |
 
 ---
 
@@ -77,21 +83,37 @@ All responses follow the envelope:
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/auth/register` | Public | Register USER or DRIVER |
+| POST | `/auth/otp/request` | Public | Send a registration verification code |
+| POST | `/auth/otp/verify` | Public | Verify the code and return a short-lived registration token |
+| POST | `/auth/register` | Public | Create an account with a verified phone |
 | POST | `/auth/login` | Public | Login, returns JWT |
 | GET | `/auth/me` | Bearer | Current user profile |
+
+Request a code with `{"phoneNumber":"+2348012345678"}`, then verify using the
+returned `challengeId`, phone number, and code. Pass the resulting
+`verificationToken` with the account details to `/auth/register`. Configure Twilio
+Verify credentials before enabling this flow; set its code length to match the
+mobile screen's four-digit entry.
 
 **Register body:**
 ```json
 {
-  "name": "Ada Lovelace",
+  "firstName": "Ada",
+  "lastName": "Lovelace",
   "email": "ada@example.com",
   "password": "Passw0rd!",
-  "phone": "+2348012345678",
-  "role": "USER"
+  "phoneNumber": "+2348012345678",
+  "verificationToken": "<short-lived-token>",
+  "dateOfBirth": "1998-06-15",
+  "gender": "female",
+  "city": "Lagos",
+  "referralSource": "social"
 }
 ```
-For `role: "DRIVER"` also include `carModel`, `carPlate`, `carColor`.
+
+Profile photo upload is public for pre-registration. `POST /api/file/upload/profile-picture`
+accepts multipart field `file` and returns base64 image data. Pass that value as
+`profilePictureUrl` in the registration body.
 
 ---
 
@@ -128,7 +150,23 @@ Default seeded routes (inserted on first boot):
 
 ---
 
-### Bookings — `/api/bookings`
+### Bookings — legacy non-versioned reference
+
+The mobile booking API is available at `/api/v1/bookings`. Booking creation
+requires `rideId` because a route can have multiple scheduled departures. The
+request accepts `routeId`, `rideId`, `pickupStopId`, `dropoffStopId`, and `seats`;
+the backend checks route/stop membership, stop order, and availability, then
+calculates the total from the server's route price. New bookings reserve seats and
+begin as `pending_payment`.
+
+The mobile API supports `GET /v1/bookings?status=upcoming&page=1&limit=20`,
+`GET /v1/bookings/{id}`, `POST /v1/bookings/{bookingId}/payments`,
+`POST /v1/bookings/{bookingId}/payments/verify`, and
+`POST /v1/bookings/{bookingId}/cancel`. Wallet payment debits and confirms
+atomically; cash confirms with `pay_on_ride`; transfer remains pending until
+Flutterwave verification confirms settlement. Only unpaid bookings can currently
+be cancelled. Refund and paid-booking cancellation rules still require product
+confirmation.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -147,7 +185,7 @@ Default seeded routes (inserted on first boot):
 
 ---
 
-### Payments — `/api/payments`
+### Payments — legacy reference (use the booking payment endpoints above)
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
@@ -191,6 +229,46 @@ On successful verification the booking status → `CONFIRMED`, driver wallet is 
   "accountName": "Ada Lovelace"
 }
 ```
+
+---
+
+### User Account — `/api/v1/users/me`
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/v1/users/me` | User | Rider profile plus support contacts, emergency contact, wallet balance and funding history |
+| PATCH | `/v1/users/me` | User | Update rider profile fields |
+| POST | `/v1/users/me/emergency-contact` | User | Add or update emergency contact |
+| POST | `/v1/users/me/wallet/fund` | User | Start Flutterwave wallet funding |
+| POST | `/v1/users/me/wallet/verify` | User | Verify payment and credit wallet |
+
+`GET /v1/users/me` includes the profile fields at the top level and retains the
+existing account metadata (`profile`, `support`, `emergencyContact`, and `wallet`).
+`PATCH /v1/users/me` accepts any subset of `firstName`, `lastName`, `dateOfBirth`,
+`gender`, `city`, `referralSource`, and `profilePictureUrl`; email and phone number
+are read-only. The response `data` contains the updated profile.
+
+Emergency contact body:
+```json
+{
+  "fullName": "Grace Hopper",
+  "phoneNumber": "+2348012345678",
+  "relationship": "Sister"
+}
+```
+
+Wallet funding body:
+```json
+{
+  "amount": 5000.00,
+  "redirectUrl": "https://example.com/payment/callback"
+}
+```
+
+After payment, verify with the provider's transaction ID and the `paymentReference`
+returned by the funding endpoint. The wallet is credited only after the provider
+confirms the matching reference, amount, and currency. Account-profile support values
+are configured through `SUPPORT_WHATSAPP`, `SUPPORT_EMAIL`, and `SUPPORT_INSTAGRAM`.
 
 ---
 
@@ -280,4 +358,3 @@ src/main/java/com/spotroute/
 ## Frontend Integration
 
 The React frontend expects `REACT_APP_API_URL=http://localhost:8080/api`.
-All endpoints match the original Express contract — no frontend changes needed.

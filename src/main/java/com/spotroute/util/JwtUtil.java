@@ -83,6 +83,13 @@ public class JwtUtil {
     }
 
     /**
+     * Extract the expiry instant of the token, used to size the blacklist TTL on logout.
+     */
+    public Instant extractExpiration(String token) {
+        return extractClaim(token, Claims::getExpiration).toInstant();
+    }
+
+    /**
      * Extract username (email) from the token.
      */
     public String extractUsername(String token) {

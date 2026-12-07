@@ -48,12 +48,15 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
                 .requestMatchers("/auth/register",
+                        "/auth/otp/request",
+                        "/auth/otp/verify",
                         "/auth/login",
                         "/auth/refresh",
                         "/auth/logout",
                         "/auth/initiate-password-reset",
                         "/auth/logout",
                         "/auth/validate-reset-token/**",
+                        "/file/upload/profile-picture",
                         "/payments/webhook",
                         "/auth/reset-password/**",
                         "/rides/available",

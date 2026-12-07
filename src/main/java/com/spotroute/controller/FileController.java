@@ -27,12 +27,11 @@ public class FileController {
 
     @Operation(summary = "Upload profile picture", description = "Upload profile picture", tags = classTag)
     @PostMapping(value = "/upload/profile-picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public AppResponse<?> uploadLogo(@RequestParam("file") MultipartFile file) throws IOException {
-        log.info("Uploading logo");
+    public AppResponse<?> uploadPhoto(@RequestParam("file") MultipartFile file) throws IOException {
+        log.info("Uploading photo");
         AppResponse<?> response =  fileService.storeImage(file);
         response.setStatus(HttpStatus.OK.toString());
-        response.setMessage("Profile picture has successfully been uploaded.");
-        response.setData(null);
+        response.setMessage("Profile picture uploaded successfully. Include the returned image data when registering.");
         return response;
     }
 
