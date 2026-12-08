@@ -15,7 +15,7 @@ services:
     depends_on:
       - db
     ports:
-      - "9000:9000"
+      - "9001:9001"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/spotroute
       SPRING_DATASOURCE_USERNAME: albert.umoren
