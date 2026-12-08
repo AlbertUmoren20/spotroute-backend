@@ -15,9 +15,9 @@ services:
     depends_on:
       - db
     ports:
-      - "8080:8080"
+      - "9001:9001"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/spotroute
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/spotroute
       SPRING_DATASOURCE_USERNAME: albert.umoren
       SPRING_DATASOURCE_PASSWORD: 12345671
 
